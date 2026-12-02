@@ -1,0 +1,2145 @@
+```html
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Civciv'in Gökyüzü Macerası</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090d16;
+            font-family: 'Nunito', sans-serif;
+            touch-action: none;
+        }
+        h1, h2, h3, .game-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Dokunmatik Kontrol Butonları */
+        .action-btn {
+            transition: transform 0.08s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.1s;
+            box-shadow: 0 8px 0 rgba(0, 0, 0, 0.4), 0 12px 24px rgba(0, 0, 0, 0.45), inset 0 3px 6px rgba(255, 255, 255, 0.5);
+        }
+        .action-btn:active, .action-btn.pressed {
+            transform: translateY(6px) scale(0.95);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4), 0 4px 8px rgba(0, 0, 0, 0.45), inset 0 2px 4px rgba(255, 255, 255, 0.3);
+            filter: brightness(1.12);
+        }
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-7px); }
+        }
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- Ana Oyun Tuvali -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Oyun İçi Arayüz (HUD) -->
+    <div id="hud" class="hidden fixed inset-0 pointer-events-none z-10 p-3 sm:p-5 flex flex-col justify-between">
+        
+        <!-- Üst Bar -->
+        <div class="flex justify-between items-start gap-2">
+            
+            <!-- Sol Üst: Ses Kontrolü, Rüzgar Durumu ve Aşama Bilgisi -->
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <div class="flex items-center gap-2">
+                    <button id="muteBtn" class="glass-panel rounded-2xl p-2.5 text-white/90 hover:text-amber-300 transition shadow-lg cursor-pointer" title="Sesi Aç/Kapat">
+                        <svg id="soundOnIcon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        </svg>
+                        <svg id="soundOffIcon" class="w-6 h-6 hidden text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                        </svg>
+                    </button>
+
+                    <!-- Rüzgar Göstergesi -->
+                    <div id="windIndicator" class="glass-panel rounded-2xl px-3.5 py-2 text-xs sm:text-sm text-sky-200 font-bold flex items-center gap-2 shadow-lg">
+                        <span id="windIcon" class="text-base">🍃</span>
+                        <span id="windText">Hafif Meltem</span>
+                    </div>
+                </div>
+
+                <!-- Aktif Aşama Rozeti -->
+                <div class="glass-panel rounded-xl px-3 py-1.5 text-xs font-extrabold self-start shadow">
+                    <span id="stageBadge" class="text-emerald-300 flex items-center gap-1.5">
+                        <span>☀️</span> Aşama 1: Açık Gökler
+                    </span>
+                </div>
+            </div>
+
+            <!-- Sağ Üst: CAN (100/100), MESAFE ve PUAN Göstergeleri -->
+            <div class="flex flex-col items-end gap-2">
+                <!-- Ana Göstergeler Kutusu -->
+                <div class="glass-panel rounded-2xl px-3.5 sm:px-5 py-2.5 shadow-2xl border border-white/20 flex flex-col gap-2.5 min-w-[230px] sm:min-w-[310px]">
+                    
+                    <!-- 1. Can Göstergesi (100 HP) -->
+                    <div class="w-full">
+                        <div class="flex justify-between items-center text-xs sm:text-sm font-extrabold mb-1">
+                            <span class="text-rose-300 flex items-center gap-1">
+                                <span class="text-base">❤️</span> CAN
+                            </span>
+                            <span id="hpText" class="game-font text-white tracking-wide">100 / 100</span>
+                        </div>
+                        <div class="w-full h-3 bg-slate-900/90 rounded-full overflow-hidden p-[2px] border border-rose-400/30">
+                            <div id="hpBar" class="h-full bg-gradient-to-r from-rose-600 via-rose-500 to-emerald-400 rounded-full transition-all duration-200" style="width: 100%"></div>
+                        </div>
+                    </div>
+
+                    <div class="h-[1px] w-full bg-white/15"></div>
+
+                    <!-- 2. Mesafe ve 3. Puan Göstergeleri -->
+                    <div class="flex justify-between items-center gap-4">
+                        <!-- Mesafe -->
+                        <div>
+                            <div class="text-[10px] sm:text-xs uppercase tracking-wider text-sky-300 font-extrabold">Mesafe</div>
+                            <div class="game-font text-lg sm:text-2xl font-bold text-white leading-none mt-0.5">
+                                <span id="distanceDisplay">0</span> <span class="text-xs sm:text-sm text-sky-300">m</span>
+                            </div>
+                        </div>
+
+                        <div class="h-7 w-[1px] bg-white/15"></div>
+
+                        <!-- Puan -->
+                        <div class="text-right">
+                            <div class="text-[10px] sm:text-xs uppercase tracking-wider text-amber-300 font-extrabold">Puan (Hedef: 15.000)</div>
+                            <div class="game-font text-lg sm:text-2xl font-bold text-amber-400 leading-none mt-0.5 drop-shadow">
+                                <span id="scoreDisplay">0</span> <span class="text-xs sm:text-sm text-amber-200">Puan</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 15.000 Puan Hedef İlerleme Çubuğu -->
+                    <div class="w-full h-1.5 bg-slate-900/80 rounded-full overflow-hidden">
+                        <div id="goalProgressBar" class="h-full bg-gradient-to-r from-amber-400 via-orange-400 to-rose-500 rounded-full transition-all duration-200" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Orta Üst Aşama Geçiş Bildirimi -->
+        <div id="stageBanner" class="self-center -mt-10 opacity-0 transform -translate-y-4 transition-all duration-500 pointer-events-none">
+            <div class="bg-gradient-to-r from-amber-500/95 via-orange-600/95 to-rose-600/95 backdrop-blur-md text-white px-6 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 text-center">
+                <div id="bannerTitle" class="game-font text-base sm:text-xl font-bold tracking-wide drop-shadow">FIRTINA BAŞLIYOR!</div>
+                <div id="bannerSubtitle" class="text-xs sm:text-sm font-semibold text-amber-100">Yağmur ve şimşeklere dikkat et!</div>
+            </div>
+        </div>
+
+        <!-- Alt Kontroller: Sol Alt Köşede Zıplama ve Yumruk Butonları -->
+        <div class="flex justify-between items-end pb-2 sm:pb-4 px-1 sm:px-3">
+            <div class="flex items-center gap-3.5 sm:gap-5 pointer-events-auto">
+                <!-- Zıplama Butonu -->
+                <button id="jumpBtn" class="action-btn w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-2 border-emerald-200 flex flex-col items-center justify-center text-white cursor-pointer">
+                    <svg class="w-9 h-9 sm:w-11 sm:h-11 drop-shadow" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 15l7-7 7 7"/>
+                    </svg>
+                    <span class="game-font text-xs sm:text-sm font-bold tracking-wider mt-0.5">ZIPLA</span>
+                </button>
+
+                <!-- Kanat Yumruğu Butonu -->
+                <button id="punchBtn" class="action-btn w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-b from-amber-400 via-orange-500 to-rose-600 border-2 border-amber-200 flex flex-col items-center justify-center text-white cursor-pointer relative overflow-hidden">
+                    <div id="punchCooldownOverlay" class="absolute inset-x-0 bottom-0 bg-slate-950/65 transition-all duration-75" style="height: 0%"></div>
+                    <svg class="w-9 h-9 sm:w-11 sm:h-11 drop-shadow relative z-10" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M21 6.5C19.5 4.5 16.5 3.5 13 4.5C9.5 5.5 6.5 8.5 4 12C6.5 11.5 8.5 11.5 10 12C7.5 13.5 5.5 15.5 4 18C7 17.5 9.5 17 11.5 17C10 18.5 9 20 8.5 21C13 20.5 17.5 17.5 20 13C21.5 10.5 22 8 21 6.5Z"/>
+                    </svg>
+                    <span class="game-font text-xs sm:text-sm font-bold tracking-wider mt-0.5 relative z-10">YUMRUK</span>
+                </button>
+            </div>
+
+            <!-- Masaüstü Klavye İpucu -->
+            <div class="hidden md:flex glass-panel rounded-xl px-3.5 py-2 text-xs text-slate-200 gap-3 items-center">
+                <span><kbd class="bg-slate-700 px-1.5 py-0.5 rounded border border-slate-500 font-bold">W / ↑ / Boşluk</kbd> Zıpla & Süzül</span>
+                <span><kbd class="bg-slate-700 px-1.5 py-0.5 rounded border border-slate-500 font-bold">F / J / Enter</kbd> Kanat Yumruğu</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Başlangıç Ekranı -->
+    <div id="startScreen" class="fixed inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm">
+        <div class="glass-panel max-w-lg w-full rounded-3xl p-6 sm:p-8 text-center shadow-2xl border-2 border-amber-300/30 animate-float">
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-200 shadow-lg mb-3 border-4 border-white">
+                <span class="text-5xl">🐥</span>
+            </div>
+            <h1 class="game-font text-3xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 drop-shadow-sm">
+                Civciv'in Gökyüzü Macerası
+            </h1>
+            <p class="text-sky-100 text-sm sm:text-base mt-3 leading-relaxed font-medium">
+                Bulutların üzerinden zıplayarak gökyüzünü aş, kartalları kanat yumruğunla savur ve fırtınalara meydan oku! 
+                <span class="text-amber-300 font-bold">15.000 puana</span> ulaşarak zirvedeki gizemli rokete ulaş!
+            </p>
+
+            <div class="grid grid-cols-2 gap-2.5 my-5 text-left text-xs sm:text-sm">
+                <div class="bg-white/10 rounded-xl p-3 border border-white/10">
+                    <div class="text-rose-300 font-bold mb-0.5">❤️ 100 Can Sistemi</div>
+                    <div class="text-slate-200">Her engel ve düşüş 10 hasar verir.</div>
+                </div>
+                <div class="bg-white/10 rounded-xl p-3 border border-white/10">
+                    <div class="text-amber-300 font-bold mb-0.5">🪽 Kanat Yumruğu</div>
+                    <div class="text-slate-200">Kartalları yok et ve +10 Puan kazan!</div>
+                </div>
+                <div class="bg-white/10 rounded-xl p-3 border border-white/10">
+                    <div class="text-sky-300 font-bold mb-0.5">☁️ Bulut & Süzülme</div>
+                    <div class="text-slate-200">Çift zıpla, basılı tutup kanatla süzül.</div>
+                </div>
+                <div class="bg-white/10 rounded-xl p-3 border border-white/10">
+                    <div class="text-purple-300 font-bold mb-0.5">⚡ Aşamalı Tehlikeler</div>
+                    <div class="text-slate-200">500+ şimşek, 1500+ taş, 5000+ kaos!</div>
+                </div>
+            </div>
+
+            <button id="startBtn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:from-amber-300 hover:to-rose-400 text-white game-font text-xl sm:text-2xl font-bold shadow-xl border-2 border-white/40 transform transition active:scale-95 cursor-pointer">
+                MACERAYA BAŞLA! 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- Oyun Bitti Ekranı -->
+    <div id="gameOverScreen" class="hidden fixed inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+        <div class="glass-panel max-w-md w-full rounded-3xl p-6 sm:p-8 text-center shadow-2xl border-2 border-rose-400/40">
+            <div class="text-6xl mb-2">💫🐥</div>
+            <h2 class="game-font text-3xl sm:text-4xl font-bold text-rose-400">Canın Tükendi!</h2>
+            <p id="deathReason" class="text-slate-200 text-sm sm:text-base mt-2 font-semibold">Gökyüzü engellerine yenik düştün!</p>
+
+            <div class="grid grid-cols-2 gap-3 my-6">
+                <div class="bg-slate-800/80 rounded-2xl p-3.5 border border-white/10">
+                    <div class="text-xs text-sky-300 font-bold uppercase">Kat Edilen Mesafe</div>
+                    <div id="finalDistance" class="game-font text-2xl font-bold text-white mt-1">0 m</div>
+                </div>
+                <div class="bg-slate-800/80 rounded-2xl p-3.5 border border-white/10">
+                    <div class="text-xs text-amber-300 font-bold uppercase">Toplam Puan</div>
+                    <div id="finalScore" class="game-font text-2xl font-bold text-amber-400 mt-1">0 Puan</div>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-600 hover:from-emerald-300 hover:to-teal-500 text-white game-font text-xl font-bold shadow-lg border-2 border-white/30 transform transition active:scale-95 cursor-pointer">
+                TEKRAR DENE 🔄
+            </button>
+        </div>
+    </div>
+
+    <!-- Final Sinematik Arayüzü (15.000 Puan) -->
+    <div id="victoryOverlay" class="hidden fixed inset-0 z-30 pointer-events-none flex flex-col justify-between p-5 sm:p-10">
+        <!-- Sinematik Hikaye Altyazısı -->
+        <div id="cinematicCaptionBox" class="self-center mt-2 sm:mt-6 max-w-2xl w-full glass-panel rounded-2xl px-6 py-4 text-center border border-amber-300/40 shadow-2xl transition-opacity duration-700">
+            <div class="text-xs uppercase tracking-widest text-amber-300 font-extrabold mb-1">15.000 PUAN • FİNAL SİNEMATİĞİ</div>
+            <p id="cinematicText" class="game-font text-base sm:text-xl text-white font-semibold">
+                Cesur civciv fırtınaları aşarak yüksek dağın zirvesine süzülüyor...
+            </p>
+        </div>
+
+        <!-- Sinematik Sonu Tebrik Kartı -->
+        <div id="victoryEndCard" class="hidden self-center mb-2 sm:mb-6 max-w-lg w-full glass-panel rounded-3xl p-6 text-center border-2 border-amber-300/60 shadow-2xl pointer-events-auto">
+            <div class="text-4xl mb-1">🏆🚀🐥</div>
+            <h2 class="game-font text-2xl sm:text-3xl font-bold text-amber-300">TEBRİKLER! GÖKYÜZÜ MACERASI TAMAMLANDI</h2>
+            <p class="text-slate-100 text-sm sm:text-base mt-2">
+                Civciv topladığı parçalarla yarısı tamamlanmış dev uzay roketinin tamiratına yardım etti. Uzay yolculuğu çok yakında başlıyor!
+            </p>
+            <div class="grid grid-cols-3 gap-2 my-4 text-xs sm:text-sm">
+                <div class="bg-slate-900/70 rounded-xl p-2.5 border border-white/10">
+                    <div class="text-rose-300 font-bold">Kalan Can</div>
+                    <div id="victoryHp" class="game-font text-base sm:text-lg text-white font-bold mt-0.5">100 / 100</div>
+                </div>
+                <div class="bg-slate-900/70 rounded-xl p-2.5 border border-white/10">
+                    <div class="text-sky-300 font-bold">Mesafe</div>
+                    <div id="victoryDist" class="game-font text-base sm:text-lg text-white font-bold mt-0.5">0 m</div>
+                </div>
+                <div class="bg-slate-900/70 rounded-xl p-2.5 border border-white/10">
+                    <div class="text-amber-300 font-bold">Skor</div>
+                    <div id="victoryScore" class="game-font text-base sm:text-lg text-amber-400 font-bold mt-0.5">15.000</div>
+                </div>
+            </div>
+            <button id="playAgainVictoryBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white game-font text-lg sm:text-xl font-bold shadow-xl border border-white/40 cursor-pointer active:scale-95 transition">
+                YENİDEN OYNA ✨
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * CİVCİV'İN GÖKYÜZÜ MACERASI
+         * - 100 HP Can Sistemi (Her engel/düşüş -10 HP)
+         * - Sağ üstte Can, Mesafe (1m = 2 Puan) ve Puan (Kartal = +10 Puan) göstergeleri
+         * - Sol altta Zıpla (Çift Zıplama + Süzülme) ve Kanat Yumruğu butonları
+         * - 0, 500, 1500, 3000, 5000 puan aşamaları ve 15.000 puan dağ zirvesi roket sinematiği
+         */
+
+        // ==========================================
+        // 1. PROSEDÜREL SES MOTORU (Web Audio API)
+        // ==========================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.rainGain = null;
+                this.isRainingSound = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.rainGain && this.ctx) {
+                    this.rainGain.gain.setTargetAtTime(this.muted || !this.isRainingSound ? 0 : 0.06, this.ctx.currentTime, 0.2);
+                }
+                return this.muted;
+            }
+
+            playJump(isDouble = false) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(isDouble ? 430 : 310, now);
+                osc.frequency.exponentialRampToValueAtTime(isDouble ? 780 : 590, now + 0.16);
+
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            }
+
+            playPunch() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.22;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.4));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(920, now);
+                filter.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+                filter.Q.value = 1.5;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            playEagleHit() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(540, now);
+                osc.frequency.exponentialRampToValueAtTime(140, now + 0.25);
+
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            playHurt() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(230, now);
+                osc.frequency.linearRampToValueAtTime(85, now + 0.34);
+
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            }
+
+            playThunder() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const duration = 1.25;
+                const bufferSize = this.ctx.sampleRate * duration;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(380, now);
+                filter.frequency.exponentialRampToValueAtTime(75, now + duration);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.45, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            setRainSound(active) {
+                this.isRainingSound = active;
+                if (!this.ctx) return;
+                if (active && !this.rainGain) {
+                    const bufferSize = this.ctx.sampleRate * 2;
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+                    noise.loop = true;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 650;
+
+                    this.rainGain = this.ctx.createGain();
+                    this.rainGain.gain.value = 0;
+
+                    noise.connect(filter);
+                    filter.connect(this.rainGain);
+                    this.rainGain.connect(this.ctx.destination);
+                    noise.start();
+                }
+                if (this.rainGain) {
+                    const target = (active && !this.muted) ? 0.065 : 0;
+                    this.rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.5);
+                }
+            }
+
+            playVictory() {
+                if (this.muted || !this.ctx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
+                const times = [0, 0.14, 0.28, 0.42, 0.62, 0.78];
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + times[idx];
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.36);
+                });
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        // ==========================================
+        // 2. CANVAS VE OYUN DURUMU
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const TARGET_SCORE = 15000;
+        const DAMAGE_PER_HIT = 10;
+
+        const gameState = {
+            mode: 'MENU', // 'MENU', 'PLAYING', 'CINEMATIC', 'GAMEOVER'
+            score: 0,
+            distanceMeters: 0,
+            distanceAccumulator: 0,
+            bonusScore: 0,
+            stage: 1,
+            time: 0,
+            baseSpeed: 310,
+            currentSpeed: 310,
+            windForceX: -30,
+            windGustTimer: 0,
+            screenShake: 0,
+            flashAlpha: 0,
+            damageFlashAlpha: 0,
+            jumpPressed: false,
+            cinematicTimer: 0
+        };
+
+        // Oyuncu (Civciv) - 100 Can Sistemi
+        const player = {
+            x: 150,
+            y: 250,
+            vx: 0,
+            vy: 0,
+            radius: 22,
+            hp: 100,
+            maxHp: 100,
+            grounded: false,
+            jumpsLeft: 2,
+            wingAngle: 0,
+            wingSpeed: 10,
+            invulnTimer: 0,
+            punchTimer: 0,
+            punchCooldown: 0,
+            punchMaxCooldown: 0.42,
+            punchActive: false,
+            squashX: 1,
+            squashY: 1,
+            trail: []
+        };
+
+        // Varlık Listeleri
+        let platforms = [];      // Bulut platformları
+        let eagles = [];         // Kartallar ve şahinler
+        let lightnings = [];     // Şimşek uyarıları ve yıldırımlar
+        let thrownRocks = [];    // Vadi taşları ve ateş topları
+        let windStreaks = [];    // Havadaki rüzgar çizgileri
+        let rainDrops = [];      // Yağmur damlaları
+        let rainSplashes = [];   // Bulut üstü yağmur sıçramaları
+        let particles = [];      // Tüyler, şok dalgaları, -10 ve +10 yazıları
+        let bgMountains = [];    // Paralaks dağlar
+        let bgClouds = [];       // Uzak arka plan bulutları
+
+        // ==========================================
+        // 3. ORTAM VE PLATFORM OLUŞTURMA
+        // ==========================================
+        function initEnvironment() {
+            bgMountains = [];
+            for (let i = 0; i < 8; i++) {
+                bgMountains.push({
+                    x: i * (width / 4),
+                    w: 320 + Math.random() * 240,
+                    h: 130 + Math.random() * 145,
+                    layer: i % 2
+                });
+            }
+
+            bgClouds = [];
+            for (let i = 0; i < 10; i++) {
+                bgClouds.push({
+                    x: Math.random() * width,
+                    y: 40 + Math.random() * (height * 0.5),
+                    scale: 0.5 + Math.random() * 0.8,
+                    speed: 20 + Math.random() * 35
+                });
+            }
+
+            windStreaks = [];
+            for (let i = 0; i < 30; i++) {
+                windStreaks.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    len: 45 + Math.random() * 95,
+                    speed: 380 + Math.random() * 320,
+                    alpha: 0.14 + Math.random() * 0.25
+                });
+            }
+
+            rainDrops = [];
+            for (let i = 0; i < 150; i++) {
+                rainDrops.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    len: 14 + Math.random() * 16,
+                    speedY: 760 + Math.random() * 340,
+                    speedX: -185
+                });
+            }
+        }
+
+        function createCloudPlatform(x, y, w, type = 'normal') {
+            const puffs = [];
+            const count = Math.max(3, Math.floor(w / 40));
+            for (let i = 0; i <= count; i++) {
+                const ratio = i / count;
+                puffs.push({
+                    ox: ratio * w,
+                    oy: Math.sin(ratio * Math.PI) * -8 + (Math.random() * 6 - 3),
+                    r: 24 + Math.sin(ratio * Math.PI) * 14 + Math.random() * 6
+                });
+            }
+            return {
+                x,
+                y,
+                w,
+                h: 34,
+                type, // 'normal' veya 'storm' (3000+ puanda elektrik yüklü fırtına bulutu)
+                puffs,
+                bobOffset: Math.random() * Math.PI * 2,
+                shockTimer: Math.random() * 3
+            };
+        }
+
+        function resetGame() {
+            gameState.mode = 'PLAYING';
+            gameState.score = 0;
+            gameState.distanceMeters = 0;
+            gameState.distanceAccumulator = 0;
+            gameState.bonusScore = 0;
+            gameState.stage = 1;
+            gameState.time = 0;
+            gameState.baseSpeed = 310;
+            gameState.currentSpeed = 310;
+            gameState.windForceX = -30;
+            gameState.screenShake = 0;
+            gameState.flashAlpha = 0;
+            gameState.damageFlashAlpha = 0;
+
+            player.x = Math.min(180, width * 0.22);
+            player.y = height * 0.42;
+            player.vx = 0;
+            player.vy = 0;
+            player.hp = 100;
+            player.maxHp = 100;
+            player.grounded = false;
+            player.jumpsLeft = 2;
+            player.invulnTimer = 0;
+            player.punchTimer = 0;
+            player.punchCooldown = 0;
+            player.punchActive = false;
+            player.trail = [];
+
+            platforms = [];
+            eagles = [];
+            lightnings = [];
+            thrownRocks = [];
+            rainSplashes = [];
+            particles = [];
+
+            // Başlangıç bulut platformları
+            const startY = height * 0.68;
+            platforms.push(createCloudPlatform(30, startY, 390, 'normal'));
+            let curX = 480;
+            for (let i = 0; i < 6; i++) {
+                const w = 180 + Math.random() * 110;
+                const y = Math.max(height * 0.35, Math.min(height * 0.78, startY + (Math.random() * 160 - 80)));
+                platforms.push(createCloudPlatform(curX, y, w, 'normal'));
+                curX += w + 105 + Math.random() * 70;
+            }
+
+            const badge = document.getElementById('stageBadge');
+            badge.innerHTML = '<span>☀️</span> Aşama 1: Açık Gökler';
+            badge.className = 'text-emerald-300 flex items-center gap-1.5';
+
+            sound.setRainSound(false);
+            updateHUD();
+        }
+
+        // ==========================================
+        // 4. KONTROLLER (ZIPLA & KANAT YUMRUĞU)
+        // ==========================================
+        function triggerJump() {
+            if (gameState.mode !== 'PLAYING') return;
+            sound.init();
+
+            if (player.grounded || player.jumpsLeft > 0) {
+                const isDouble = !player.grounded;
+                player.vy = isDouble ? -595 : -655;
+                player.grounded = false;
+                player.jumpsLeft--;
+                player.wingSpeed = 28;
+                player.squashX = 0.78;
+                player.squashY = 1.25;
+
+                sound.playJump(isDouble);
+                spawnFeathers(player.x, player.y + 12, isDouble ? 8 : 5, '#fef08a');
+            }
+        }
+
+        function triggerPunch() {
+            if (gameState.mode !== 'PLAYING') return;
+            sound.init();
+
+            if (player.punchCooldown <= 0) {
+                player.punchActive = true;
+                player.punchTimer = 0.28;
+                player.punchCooldown = player.punchMaxCooldown;
+                player.squashX = 1.32;
+                player.squashY = 0.80;
+
+                sound.playPunch();
+                spawnFeathers(player.x + 26, player.y, 8, '#fde047');
+
+                particles.push({
+                    type: 'shockwave',
+                    x: player.x + 38,
+                    y: player.y,
+                    radius: 15,
+                    maxRadius: 110,
+                    alpha: 0.95,
+                    life: 0.28,
+                    maxLife: 0.28
+                });
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) {
+                e.preventDefault();
+                if (!gameState.jumpPressed) triggerJump();
+                gameState.jumpPressed = true;
+            }
+            if (['KeyF', 'Enter', 'KeyJ'].includes(e.code)) {
+                e.preventDefault();
+                triggerPunch();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) {
+                gameState.jumpPressed = false;
+            }
+        });
+
+        const jumpBtn = document.getElementById('jumpBtn');
+        const punchBtn = document.getElementById('punchBtn');
+
+        function bindControlBtn(btn, onPress, onRelease) {
+            const startHandler = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                btn.classList.add('pressed');
+                onPress();
+            };
+            const endHandler = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                btn.classList.remove('pressed');
+                if (onRelease) onRelease();
+            };
+            btn.addEventListener('touchstart', startHandler, { passive: false });
+            btn.addEventListener('mousedown', startHandler);
+            btn.addEventListener('touchend', endHandler, { passive: false });
+            btn.addEventListener('mouseup', endHandler);
+            btn.addEventListener('mouseleave', endHandler);
+        }
+
+        bindControlBtn(
+            jumpBtn,
+            () => { triggerJump(); gameState.jumpPressed = true; },
+            () => { gameState.jumpPressed = false; }
+        );
+        bindControlBtn(punchBtn, () => { triggerPunch(); });
+
+        // ==========================================
+        // 5. PARTİKÜLLER VE BİLDİRİMLER
+        // ==========================================
+        function spawnFeathers(x, y, count, color = '#facc15') {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    type: 'feather',
+                    x,
+                    y,
+                    vx: (Math.random() - 0.5) * 240 - 40,
+                    vy: (Math.random() - 0.7) * 220,
+                    rot: Math.random() * Math.PI * 2,
+                    vRot: (Math.random() - 0.5) * 10,
+                    size: 5 + Math.random() * 5,
+                    color,
+                    life: 0.6 + Math.random() * 0.4,
+                    maxLife: 1.0
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#fde047', size = 21) {
+            particles.push({
+                type: 'text',
+                x,
+                y,
+                vy: -80,
+                text,
+                color,
+                size,
+                life: 0.95,
+                maxLife: 0.95
+            });
+        }
+
+        function showStageBanner(title, subtitle) {
+            const banner = document.getElementById('stageBanner');
+            document.getElementById('bannerTitle').textContent = title;
+            document.getElementById('bannerSubtitle').textContent = subtitle;
+
+            banner.classList.remove('opacity-0', '-translate-y-4');
+            banner.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(window.bannerTimeout);
+            window.bannerTimeout = setTimeout(() => {
+                banner.classList.remove('opacity-100', 'translate-y-0');
+                banner.classList.add('opacity-0', '-translate-y-4');
+            }, 3400);
+        }
+
+        // ==========================================
+        // 6. AŞAMA VE ZORLUK YÖNETİMİ
+        // ==========================================
+        function updateStageProgression() {
+            const s = gameState.score;
+            let newStage = 1;
+
+            if (s >= 5000) newStage = 5;
+            else if (s >= 3000) newStage = 4;
+            else if (s >= 1500) newStage = 3;
+            else if (s >= 500) newStage = 2;
+
+            if (newStage !== gameState.stage) {
+                gameState.stage = newStage;
+                const badge = document.getElementById('stageBadge');
+
+                if (newStage === 2) {
+                    badge.innerHTML = '<span>🌧️</span> Aşama 2: Yağmur & Şimşek';
+                    badge.className = 'text-sky-300 flex items-center gap-1.5';
+                    sound.setRainSound(true);
+                    showStageBanner('500 PUAN: FIRTINA BAŞLADI!', 'Yağmur ve şimşekler başlıyor! (%10 doğrudan sana hedefli)');
+                } else if (newStage === 3) {
+                    badge.innerHTML = '<span>🪨</span> Aşama 3: Vadi Taşları';
+                    badge.className = 'text-amber-300 flex items-center gap-1.5';
+                    showStageBanner('1.500 PUAN: VADİ TAŞLARI!', 'Aşağıdan yukarı taşlar fırlatılıyor! Çok alçaktan uçma!');
+                } else if (newStage === 4) {
+                    badge.innerHTML = '<span>🌪️</span> Aşama 4: Yüksek İrtifa Kaosu';
+                    badge.className = 'text-purple-300 flex items-center gap-1.5';
+                    showStageBanner('3.000 PUAN: YÜKSEK İRTİFA KAOSU!', 'Ters rüzgarlar, hızlı kara şahinler ve elektrik yüklü bulutlar!');
+                } else if (newStage === 5) {
+                    badge.innerHTML = '<span>🔥</span> Aşama 5: İnanılmaz Zorluk';
+                    badge.className = 'text-rose-400 flex items-center gap-1.5';
+                    showStageBanner('5.000 PUAN: İNANILMAZ ZORLUK!', 'Kartal sürüleri, sık şimşekler ve alevli taş yağmuru!');
+                }
+            }
+
+            const speedBonus = Math.min(265, (s / TARGET_SCORE) * 265);
+            gameState.currentSpeed = gameState.baseSpeed + speedBonus;
+        }
+
+        // ==========================================
+        // 7. DÜŞMAN VE TEHLİKE ÜRETİMİ
+        // ==========================================
+        let eagleSpawnTimer = 1.4;
+        let lightningSpawnTimer = 3.0;
+        let rockSpawnTimer = 1.9;
+
+        function updateSpawners(dt) {
+            const stage = gameState.stage;
+
+            // 1. Kartal ve Kara Şahin Üretimi (0 puandan itibaren)
+            eagleSpawnTimer -= dt;
+            if (eagleSpawnTimer <= 0) {
+                const isDiveHawk = stage >= 4 && Math.random() < 0.40;
+                const spawnY = Math.max(70, Math.min(height * 0.72, player.y + (Math.random() * 230 - 115)));
+
+                eagles.push({
+                    x: width + 60,
+                    y: spawnY,
+                    baseY: spawnY,
+                    vx: -(gameState.currentSpeed * (isDiveHawk ? 1.48 : 1.15) + Math.random() * 90),
+                    radius: isDiveHawk ? 26 : 23,
+                    wingPhase: Math.random() * Math.PI * 2,
+                    type: isDiveHawk ? 'hawk' : 'eagle',
+                    waveOffset: Math.random() * 10
+                });
+
+                if (stage === 1) eagleSpawnTimer = 1.55 + Math.random() * 1.05;
+                else if (stage === 2) eagleSpawnTimer = 1.25 + Math.random() * 0.9;
+                else if (stage === 3) eagleSpawnTimer = 1.05 + Math.random() * 0.8;
+                else if (stage === 4) eagleSpawnTimer = 0.80 + Math.random() * 0.6;
+                else eagleSpawnTimer = 0.50 + Math.random() * 0.42;
+            }
+
+            // 2. Şimşek Üretimi (500 puandan itibaren: %10 oyuncunun X konumu, %90 rastgele)
+            if (stage >= 2) {
+                lightningSpawnTimer -= dt;
+                if (lightningSpawnTimer <= 0) {
+                    const targetPlayer = Math.random() < 0.10;
+                    const strikeX = targetPlayer
+                        ? Math.max(60, Math.min(width - 60, player.x))
+                        : 70 + Math.random() * (width - 140);
+
+                    lightnings.push({
+                        x: strikeX,
+                        isTargeted: targetPlayer,
+                        warningTimer: targetPlayer ? 1.1 : 0.85,
+                        strikeTimer: 0.26,
+                        struck: false,
+                        segments: generateLightningBolt(strikeX, height)
+                    });
+
+                    if (stage === 2) lightningSpawnTimer = 3.1 + Math.random() * 2.1;
+                    else if (stage === 3) lightningSpawnTimer = 2.5 + Math.random() * 1.7;
+                    else if (stage === 4) lightningSpawnTimer = 1.9 + Math.random() * 1.3;
+                    else lightningSpawnTimer = 1.15 + Math.random() * 0.85;
+                }
+            }
+
+            // 3. Vadi Taşları (1500 puandan itibaren - alt-orta irtifaya kadar yükselir)
+            if (stage >= 3) {
+                rockSpawnTimer -= dt;
+                if (rockSpawnTimer <= 0) {
+                    const spawnX = player.x + 110 + Math.random() * (width * 0.65);
+                    const maxReachHeight = stage >= 5 ? height * 0.44 : height * 0.34;
+                    const gravity = 780;
+                    const vy = -Math.sqrt(2 * gravity * maxReachHeight);
+
+                    thrownRocks.push({
+                        x: spawnX,
+                        y: height + 20,
+                        vx: -(gameState.currentSpeed * 0.45 + 60 + Math.random() * 70),
+                        vy: vy,
+                        gravity: gravity,
+                        radius: stage >= 5 && Math.random() < 0.35 ? 17 : 13,
+                        rot: 0,
+                        vRot: (Math.random() - 0.5) * 12,
+                        isFiery: stage >= 5 && Math.random() < 0.45
+                    });
+
+                    if (stage === 3) rockSpawnTimer = 1.65 + Math.random() * 0.95;
+                    else if (stage === 4) rockSpawnTimer = 1.25 + Math.random() * 0.75;
+                    else rockSpawnTimer = 0.70 + Math.random() * 0.50;
+                }
+            }
+        }
+
+        function generateLightningBolt(x, maxH) {
+            const pts = [{ x, y: 0 }];
+            let curX = x;
+            let curY = 0;
+            while (curY < maxH) {
+                curY += 35 + Math.random() * 45;
+                curX += (Math.random() - 0.5) * 65;
+                pts.push({ x: curX, y: curY });
+            }
+            return pts;
+        }
+
+        // ==========================================
+        // 8. ANA OYUN FİZİĞİ VE ÇARPIŞMALAR
+        // ==========================================
+        function updatePlaying(dt) {
+            gameState.time += dt;
+
+            // Mesafe ve Puan: Her 1 metre = 2 puan
+            const metersDelta = (gameState.currentSpeed * dt) / 48;
+            gameState.distanceAccumulator += metersDelta;
+            const newMeters = Math.floor(gameState.distanceAccumulator);
+            if (newMeters > gameState.distanceMeters) {
+                gameState.distanceMeters = newMeters;
+            }
+            gameState.score = (gameState.distanceMeters * 2) + gameState.bonusScore;
+
+            // 15.000 Puan -> Final Sinematiği
+            if (gameState.score >= TARGET_SCORE) {
+                gameState.score = TARGET_SCORE;
+                updateHUD();
+                startVictoryCinematic();
+                return;
+            }
+
+            updateStageProgression();
+            updateSpawners(dt);
+
+            // Rüzgar Fiziği
+            gameState.windGustTimer += dt;
+            const windLabel = document.getElementById('windText');
+            const windIcon = document.getElementById('windIcon');
+            if (gameState.stage >= 4) {
+                const gust = Math.sin(gameState.windGustTimer * 1.7);
+                gameState.windForceX = -95 + gust * 60;
+                windLabel.textContent = gust < -0.25 ? 'Şiddetli Ters Rüzgar!' : 'Fırtına Türbülansı';
+                windIcon.textContent = '🌪️';
+            } else if (gameState.stage >= 2) {
+                gameState.windForceX = -52 + Math.sin(gameState.windGustTimer * 1.2) * 22;
+                windLabel.textContent = 'Yağmurlu Rüzgar';
+                windIcon.textContent = '💨';
+            } else {
+                gameState.windForceX = -28 + Math.sin(gameState.windGustTimer) * 12;
+                windLabel.textContent = 'Hafif Meltem';
+                windIcon.textContent = '🍃';
+            }
+
+            // Yatay denge & Rüzgar itmesi
+            const idealX = Math.min(200, width * 0.24);
+            const restoreForce = (idealX - player.x) * 2.4;
+            player.vx = restoreForce + gameState.windForceX * 0.48;
+            player.x += player.vx * dt;
+            player.x = Math.max(45, Math.min(width * 0.45, player.x));
+
+            // Dikey Fizik & Havada Süzülme (Glide)
+            let gravity = 1480;
+            if (gameState.jumpPressed && player.vy > 0) {
+                gravity = 410;
+                player.wingSpeed = 24;
+            } else if (!player.grounded) {
+                player.wingSpeed = Math.max(11, player.wingSpeed - 18 * dt);
+            } else {
+                player.wingSpeed = 7;
+            }
+
+            const prevY = player.y;
+            player.vy += gravity * dt;
+            player.vy = Math.min(player.vy, 780);
+            player.y += player.vy * dt;
+
+            // Tavan sınırı
+            if (player.y < player.radius + 10) {
+                player.y = player.radius + 10;
+                player.vy = 0;
+            }
+
+            player.wingAngle += player.wingSpeed * dt;
+            player.squashX += (1 - player.squashX) * 12 * dt;
+            player.squashY += (1 - player.squashY) * 12 * dt;
+
+            if (player.invulnTimer > 0) player.invulnTimer -= dt;
+            if (player.punchCooldown > 0) player.punchCooldown -= dt;
+            if (player.punchTimer > 0) {
+                player.punchTimer -= dt;
+                if (player.punchTimer <= 0) player.punchActive = false;
+            }
+
+            // Yumruk Cooldown Göstergesi
+            const cdPct = Math.max(0, (player.punchCooldown / player.punchMaxCooldown) * 100);
+            document.getElementById('punchCooldownOverlay').style.height = `${cdPct}%`;
+
+            // Uçuş İzi
+            if (Math.random() < 0.45) {
+                player.trail.push({ x: player.x - 14, y: player.y + 4, alpha: 0.5, r: 6 });
+            }
+            for (let i = player.trail.length - 1; i >= 0; i--) {
+                player.trail[i].x -= gameState.currentSpeed * 0.6 * dt;
+                player.trail[i].alpha -= 1.4 * dt;
+                if (player.trail[i].alpha <= 0) player.trail.splice(i, 1);
+            }
+
+            // Bulut Platformları Güncelleme
+            player.grounded = false;
+            for (let i = platforms.length - 1; i >= 0; i--) {
+                const p = platforms[i];
+                p.x -= gameState.currentSpeed * dt;
+                const currentY = p.y + Math.sin(gameState.time * 2.2 + p.bobOffset) * 4;
+
+                // Elektrik yüklü fırtına bulutu periyodik kıvılcım (3000+ puan)
+                if (p.type === 'storm') {
+                    p.shockTimer += dt;
+                }
+
+                // Bulutun üstüne iniş kontrolü
+                if (
+                    player.vy >= 0 &&
+                    player.x + player.radius * 0.65 > p.x + 10 &&
+                    player.x - player.radius * 0.65 < p.x + p.w - 10 &&
+                    prevY + player.radius <= currentY + 14 &&
+                    player.y + player.radius >= currentY - 4
+                ) {
+                    player.y = currentY - player.radius;
+                    player.vy = 0;
+                    player.grounded = true;
+                    player.jumpsLeft = 2;
+
+                    // Elektrik yüklü fırtına bulutu aktif kıvılcım saçıyorsa 10 hasar verir
+                    if (p.type === 'storm' && Math.sin(p.shockTimer * 4.5) > 0.85) {
+                        damagePlayer('Elektrik yüklü fırtına bulutu çarptı!');
+                    }
+                }
+
+                if (p.x + p.w < -100) {
+                    platforms.splice(i, 1);
+                }
+            }
+
+            // Yeni Bulut Üretimi
+            const lastPlatform = platforms[platforms.length - 1];
+            if (lastPlatform && lastPlatform.x + lastPlatform.w < width + 250) {
+                const stage = gameState.stage;
+                const minW = stage >= 5 ? 120 : 155;
+                const maxW = stage >= 5 ? 195 : 270;
+                const newW = minW + Math.random() * (maxW - minW);
+
+                const minGap = stage >= 5 ? 105 : 85;
+                const maxGap = stage >= 5 ? 175 : 150;
+                const gap = minGap + Math.random() * (maxGap - minGap);
+
+                const deltaY = (Math.random() * 200) - 100;
+                const newY = Math.max(height * 0.30, Math.min(height * 0.80, lastPlatform.y + deltaY));
+                const type = (stage >= 4 && Math.random() < 0.32) ? 'storm' : 'normal';
+
+                platforms.push(createCloudPlatform(lastPlatform.x + lastPlatform.w + gap, newY, newW, type));
+            }
+
+            // Aşağıya Tamamen Düşme Mekaniği:
+            // 100 HP sisteminin anlamlı kalması için 10 hasar alır ve kurtarma bulutuyla yukarı fırlatılır!
+            if (player.y - player.radius > height + 10) {
+                damagePlayer('Bulutların arasından aşağı düştün!', true);
+                if (player.hp > 0) {
+                    player.y = height * 0.45;
+                    player.vy = -680;
+                    player.jumpsLeft = 2;
+                    // Oyuncunun altına güvenli kurtarma bulutu oluştur
+                    platforms.push(createCloudPlatform(player.x - 60, height * 0.68, 240, 'normal'));
+                } else {
+                    return;
+                }
+            }
+
+            // Kartallar Güncelleme
+            for (let i = eagles.length - 1; i >= 0; i--) {
+                const e = eagles[i];
+                e.x += e.vx * dt;
+                e.wingPhase += 14 * dt;
+
+                if (e.type === 'hawk') {
+                    e.y = e.baseY + Math.sin(gameState.time * 4.6 + e.waveOffset) * 48;
+                } else {
+                    e.y = e.baseY + Math.sin(gameState.time * 3.0 + e.waveOffset) * 18;
+                }
+
+                // Kanat Yumruğu ile Kartal Yok Etme (+10 Puan)
+                if (player.punchActive) {
+                    const punchCenterX = player.x + 50;
+                    const punchCenterY = player.y;
+                    const distToPunch = Math.hypot(e.x - punchCenterX, e.y - punchCenterY);
+                    if (distToPunch < e.radius + 60) {
+                        gameState.bonusScore += 10;
+                        gameState.screenShake = 8;
+                        sound.playEagleHit();
+                        spawnFeathers(e.x, e.y, 16, e.type === 'hawk' ? '#dc2626' : '#92400e');
+                        spawnFloatingText(e.x, e.y - 22, '+10', '#fde047', 24);
+                        eagles.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                // Oyuncu ile Çarpışma (-10 Hasar)
+                const dist = Math.hypot(e.x - player.x, e.y - player.y);
+                if (dist < e.radius + player.radius - 6) {
+                    damagePlayer('Kartala çarptın!');
+                    spawnFeathers(e.x, e.y, 10, '#78350f');
+                    eagles.splice(i, 1);
+                    continue;
+                }
+
+                if (e.x < -100) eagles.splice(i, 1);
+            }
+
+            // Şimşekler Güncelleme
+            for (let i = lightnings.length - 1; i >= 0; i--) {
+                const l = lightnings[i];
+                if (!l.struck) {
+                    l.warningTimer -= dt;
+                    if (l.warningTimer <= 0) {
+                        l.struck = true;
+                        gameState.flashAlpha = 0.55;
+                        gameState.screenShake = 12;
+                        sound.playThunder();
+
+                        if (Math.abs(player.x - l.x) < 34) {
+                            damagePlayer('Yıldırım çarptı!');
+                        }
+                    }
+                } else {
+                    l.strikeTimer -= dt;
+                    if (l.strikeTimer <= 0) {
+                        lightnings.splice(i, 1);
+                    }
+                }
+            }
+
+            // Vadi Taşları Güncelleme
+            for (let i = thrownRocks.length - 1; i >= 0; i--) {
+                const r = thrownRocks[i];
+                r.x += r.vx * dt;
+                r.vy += r.gravity * dt;
+                r.y += r.vy * dt;
+                r.rot += r.vRot * dt;
+
+                // Kanat yumruğu ile taş parçalama
+                if (player.punchActive) {
+                    const distPunch = Math.hypot(r.x - (player.x + 50), r.y - player.y);
+                    if (distPunch < r.radius + 54) {
+                        sound.playEagleHit();
+                        spawnFeathers(r.x, r.y, 8, '#94a3b8');
+                        thrownRocks.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                const dist = Math.hypot(r.x - player.x, r.y - player.y);
+                if (dist < r.radius + player.radius - 5) {
+                    damagePlayer('Vadiden fırlatılan taşa çarptın!');
+                    thrownRocks.splice(i, 1);
+                    continue;
+                }
+
+                if (r.y > height + 60 && r.vy > 0) {
+                    thrownRocks.splice(i, 1);
+                }
+            }
+
+            updateAmbientEffects(dt);
+            updateHUD();
+        }
+
+        function updateAmbientEffects(dt) {
+            const windMult = gameState.stage >= 4 ? 1.85 : (gameState.stage >= 2 ? 1.35 : 1.0);
+            for (const w of windStreaks) {
+                w.x -= w.speed * windMult * dt;
+                if (w.x + w.len < 0) {
+                    w.x = width + Math.random() * 100;
+                    w.y = Math.random() * height;
+                }
+            }
+
+            // Yağmur ve bulut üstü su sıçrama efektleri (500+ puan)
+            if (gameState.stage >= 2) {
+                for (const d of rainDrops) {
+                    d.x += (d.speedX + gameState.windForceX * 2) * dt;
+                    d.y += d.speedY * dt;
+
+                    // Bulutların üzerine çarpan damlalar su sıçraması oluşturur
+                    if (Math.random() < 0.08) {
+                        for (const p of platforms) {
+                            if (d.x > p.x && d.x < p.x + p.w && Math.abs(d.y - (p.y - 12)) < 14) {
+                                rainSplashes.push({ x: d.x, y: p.y - 14, life: 0.25 });
+                                d.y = height + 10;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (d.y > height) {
+                        d.y = -20;
+                        d.x = Math.random() * (width + 200);
+                    }
+                    if (d.x < -50) d.x += width + 100;
+                }
+
+                for (let i = rainSplashes.length - 1; i >= 0; i--) {
+                    rainSplashes[i].life -= dt;
+                    if (rainSplashes[i].life <= 0) rainSplashes.splice(i, 1);
+                }
+            }
+
+            for (const m of bgMountains) {
+                const parallax = m.layer === 0 ? 0.12 : 0.25;
+                m.x -= gameState.currentSpeed * parallax * dt;
+                if (m.x + m.w < 0) m.x = width + Math.random() * 120;
+            }
+
+            for (const c of bgClouds) {
+                c.x -= (c.speed + gameState.currentSpeed * 0.18) * dt;
+                if (c.x < -160) {
+                    c.x = width + 140;
+                    c.y = 40 + Math.random() * (height * 0.5);
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (p.type === 'feather') {
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.vy += 180 * dt;
+                    p.rot += p.vRot * dt;
+                } else if (p.type === 'shockwave') {
+                    const progress = 1 - (p.life / p.maxLife);
+                    p.radius = 15 + progress * (p.maxRadius - 15);
+                    p.alpha = 1 - progress;
+                    p.x = player.x + 38;
+                    p.y = player.y;
+                } else if (p.type === 'text') {
+                    p.y += p.vy * dt;
+                }
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (gameState.screenShake > 0) gameState.screenShake = Math.max(0, gameState.screenShake - 35 * dt);
+            if (gameState.flashAlpha > 0) gameState.flashAlpha = Math.max(0, gameState.flashAlpha - 1.8 * dt);
+            if (gameState.damageFlashAlpha > 0) gameState.damageFlashAlpha = Math.max(0, gameState.damageFlashAlpha - 1.5 * dt);
+        }
+
+        // Her engele değildiğinde tam 10 hasar alır (-10 popup ve ekran titremesi)
+        function damagePlayer(reason, bypassInvuln = false) {
+            if (!bypassInvuln && player.invulnTimer > 0) return;
+
+            player.hp = Math.max(0, player.hp - DAMAGE_PER_HIT);
+            player.invulnTimer = 1.25;
+            gameState.screenShake = 14;
+            gameState.damageFlashAlpha = 0.35;
+
+            sound.playHurt();
+            spawnFeathers(player.x, player.y, 14, '#facc15');
+            spawnFloatingText(player.x, player.y - 28, '-10', '#fb7185', 26);
+            updateHUD();
+
+            if (player.hp <= 0) {
+                triggerGameOver(reason);
+            }
+        }
+
+        function triggerGameOver(reason) {
+            gameState.mode = 'GAMEOVER';
+            sound.setRainSound(false);
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('deathReason').textContent = reason;
+            document.getElementById('finalDistance').textContent = `${gameState.distanceMeters.toLocaleString('tr-TR')} m`;
+            document.getElementById('finalScore').textContent = `${gameState.score.toLocaleString('tr-TR')} Puan`;
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        function updateHUD() {
+            // 1. Can Göstergesi (100 / 100)
+            document.getElementById('hpText').textContent = `${player.hp} / ${player.maxHp}`;
+            const hpBar = document.getElementById('hpBar');
+            hpBar.style.width = `${(player.hp / player.maxHp) * 100}%`;
+            if (player.hp <= 30) {
+                hpBar.className = 'h-full bg-gradient-to-r from-red-600 to-rose-500 rounded-full transition-all duration-200 animate-pulse';
+            } else {
+                hpBar.className = 'h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 rounded-full transition-all duration-200';
+            }
+
+            // 2. Mesafe ve 3. Puan
+            document.getElementById('distanceDisplay').textContent = gameState.distanceMeters.toLocaleString('tr-TR');
+            document.getElementById('scoreDisplay').textContent = gameState.score.toLocaleString('tr-TR');
+            const pct = Math.min(100, (gameState.score / TARGET_SCORE) * 100);
+            document.getElementById('goalProgressBar').style.width = `${pct}%`;
+        }
+
+        // ==========================================
+        // 9. FİNAL SİNEMATİĞİ (15.000 PUAN)
+        // ==========================================
+        const cinematicState = {
+            chickX: 0,
+            chickY: 0,
+            landed: false,
+            carryingItem: true
+        };
+
+        function startVictoryCinematic() {
+            gameState.mode = 'CINEMATIC';
+            gameState.cinematicTimer = 0;
+
+            // Tüm düşmanları temizle
+            eagles = [];
+            lightnings = [];
+            thrownRocks = [];
+
+            sound.setRainSound(false);
+            sound.playVictory();
+
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('victoryOverlay').classList.remove('hidden');
+            document.getElementById('victoryEndCard').classList.add('hidden');
+
+            cinematicState.chickX = width * 0.14;
+            cinematicState.chickY = height * 0.18;
+            cinematicState.landed = false;
+            cinematicState.carryingItem = true;
+        }
+
+        function updateCinematic(dt) {
+            gameState.cinematicTimer += dt;
+            const t = gameState.cinematicTimer;
+            const caption = document.getElementById('cinematicText');
+
+            const mountainTopY = height * 0.72;
+            const landingX = width * 0.34;
+            const rocketX = width * 0.68;
+
+            for (const w of windStreaks) {
+                w.x -= 130 * dt;
+                if (w.x + w.len < 0) {
+                    w.x = width + 50;
+                    w.y = Math.random() * height;
+                }
+            }
+
+            if (t < 3.2) {
+                caption.textContent = "Cesur civciv kanatlarını açarak süzülüyor ve yüksek kayalık dağın zirvesine yumuşakça iniyor...";
+                const progress = Math.min(1, t / 3.0);
+                const ease = 1 - Math.pow(1 - progress, 3);
+                cinematicState.chickX = width * 0.14 + (landingX - width * 0.14) * ease;
+                cinematicState.chickY = height * 0.18 + (mountainTopY - 22 - height * 0.18) * ease;
+                player.wingAngle += 14 * dt;
+            } else if (t < 6.8) {
+                if (!cinematicState.landed) {
+                    cinematicState.landed = true;
+                    spawnFeathers(landingX, mountainTopY - 10, 10, '#fde047');
+                }
+                caption.textContent = "Dağdaki roket malzemelerini alıp, iskelelerle çevrili yarısı tamamlanmış dev uzay roketinin tamiratına yardım ediyor...";
+                const walkP = Math.min(1, (t - 3.4) / 3.0);
+                cinematicState.chickX = landingX + (rocketX - 95 - landingX) * walkP;
+                cinematicState.chickY = (mountainTopY - 22) - Math.abs(Math.sin(walkP * Math.PI * 6)) * 11;
+                player.wingAngle += 6 * dt;
+            } else {
+                cinematicState.carryingItem = false;
+                caption.textContent = "Roketin alt yarısı tamamlandı! Uzay yolculuğu çok yakında başlıyor...";
+                cinematicState.chickY = mountainTopY - 22;
+                player.wingAngle = Math.sin(t * 2.5) * 0.25;
+
+                if (t > 8.0 && document.getElementById('victoryEndCard').classList.contains('hidden')) {
+                    document.getElementById('victoryHp').textContent = `${player.hp} / ${player.maxHp}`;
+                    document.getElementById('victoryDist').textContent = `${gameState.distanceMeters.toLocaleString('tr-TR')} m`;
+                    document.getElementById('victoryScore').textContent = `${gameState.score.toLocaleString('tr-TR')} Puan`;
+                    document.getElementById('victoryEndCard').classList.remove('hidden');
+                }
+            }
+        }
+
+        // ==========================================
+        // 10. ÇİZİM MOTORU (GERÇEKÇİ 2D GRAFİKLER)
+        // ==========================================
+        function drawSkyAndBackground() {
+            const stage = gameState.mode === 'CINEMATIC' ? 0 : gameState.stage;
+
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+            if (stage === 0) {
+                skyGrad.addColorStop(0, '#0f172a');
+                skyGrad.addColorStop(0.35, '#1e3a8a');
+                skyGrad.addColorStop(0.7, '#d97706');
+                skyGrad.addColorStop(1, '#fef08a');
+            } else if (stage === 1) {
+                skyGrad.addColorStop(0, '#0284c7');
+                skyGrad.addColorStop(0.55, '#38bdf8');
+                skyGrad.addColorStop(1, '#bae6fd');
+            } else if (stage === 2) {
+                skyGrad.addColorStop(0, '#1e293b');
+                skyGrad.addColorStop(0.55, '#334155');
+                skyGrad.addColorStop(1, '#64748b');
+            } else if (stage === 3) {
+                skyGrad.addColorStop(0, '#1e1b4b');
+                skyGrad.addColorStop(0.55, '#4c1d95');
+                skyGrad.addColorStop(1, '#9a3412');
+            } else if (stage === 4) {
+                skyGrad.addColorStop(0, '#090d16');
+                skyGrad.addColorStop(0.5, '#311042');
+                skyGrad.addColorStop(1, '#6b21a8');
+            } else {
+                skyGrad.addColorStop(0, '#09090b');
+                skyGrad.addColorStop(0.5, '#450a0a');
+                skyGrad.addColorStop(1, '#991b1b');
+            }
+
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            if (stage <= 1) {
+                const sunX = stage === 0 ? width * 0.78 : width * 0.82;
+                const sunY = stage === 0 ? height * 0.56 : height * 0.18;
+                const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 220);
+                sunGlow.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
+                sunGlow.addColorStop(0.25, 'rgba(253, 224, 71, 0.35)');
+                sunGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+                ctx.fillStyle = sunGlow;
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, 220, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            for (const c of bgClouds) {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.scale(c.scale, c.scale);
+                ctx.fillStyle = stage >= 2 ? 'rgba(148, 163, 184, 0.18)' : 'rgba(255, 255, 255, 0.45)';
+                ctx.beginPath();
+                ctx.arc(0, 0, 36, 0, Math.PI * 2);
+                ctx.arc(32, -10, 44, 0, Math.PI * 2);
+                ctx.arc(70, 0, 34, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // En alttaki vadi ve dağ silüetleri
+            if (gameState.mode !== 'CINEMATIC') {
+                for (const m of bgMountains) {
+                    const baseY = height;
+                    const peakX = m.x + m.w * 0.5;
+                    const peakY = baseY - m.h;
+
+                    const mGrad = ctx.createLinearGradient(0, peakY, 0, baseY);
+                    if (stage === 1) {
+                        mGrad.addColorStop(0, m.layer === 0 ? '#64748b' : '#475569');
+                        mGrad.addColorStop(1, m.layer === 0 ? '#94a3b8' : '#334155');
+                    } else {
+                        mGrad.addColorStop(0, m.layer === 0 ? '#1e293b' : '#0f172a');
+                        mGrad.addColorStop(1, '#020617');
+                    }
+
+                    ctx.fillStyle = mGrad;
+                    ctx.beginPath();
+                    ctx.moveTo(m.x, baseY);
+                    ctx.lineTo(peakX, peakY);
+                    ctx.lineTo(m.x + m.w, baseY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = stage === 1 ? 'rgba(255,255,255,0.65)' : 'rgba(203,213,225,0.22)';
+                    ctx.beginPath();
+                    ctx.moveTo(peakX, peakY);
+                    ctx.lineTo(peakX - m.w * 0.12, peakY + m.h * 0.25);
+                    ctx.lineTo(peakX, peakY + m.h * 0.2);
+                    ctx.lineTo(peakX + m.w * 0.12, peakY + m.h * 0.25);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+
+            // Havadaki Kavisli Rüzgar Çizgileri
+            ctx.lineCap = 'round';
+            for (const w of windStreaks) {
+                ctx.strokeStyle = `rgba(255, 255, 255, ${w.alpha})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(w.x, w.y);
+                ctx.quadraticCurveTo(w.x + w.len * 0.5, w.y - 7, w.x + w.len, w.y);
+                ctx.stroke();
+            }
+        }
+
+        function drawCloudPlatforms() {
+            for (const p of platforms) {
+                const currentY = p.y + Math.sin(gameState.time * 2.2 + p.bobOffset) * 4;
+                const isStorm = p.type === 'storm';
+                const isSparking = isStorm && Math.sin(p.shockTimer * 4.5) > 0.85;
+
+                ctx.save();
+                ctx.fillStyle = isStorm ? '#1e293b' : '#cbd5e1';
+                for (const puff of p.puffs) {
+                    ctx.beginPath();
+                    ctx.arc(p.x + puff.ox, currentY + puff.oy + 10, puff.r * 0.95, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                const cloudGrad = ctx.createLinearGradient(0, currentY - 30, 0, currentY + 25);
+                if (isStorm) {
+                    cloudGrad.addColorStop(0, isSparking ? '#9333ea' : '#475569');
+                    cloudGrad.addColorStop(1, '#1e293b');
+                } else {
+                    cloudGrad.addColorStop(0, '#ffffff');
+                    cloudGrad.addColorStop(0.7, '#f1f5f9');
+                    cloudGrad.addColorStop(1, '#cbd5e1');
+                }
+
+                ctx.fillStyle = cloudGrad;
+                for (const puff of p.puffs) {
+                    ctx.beginPath();
+                    ctx.arc(p.x + puff.ox, currentY + puff.oy, puff.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.strokeStyle = isSparking ? '#fde047' : (isStorm ? 'rgba(168, 85, 247, 0.6)' : 'rgba(255, 255, 255, 0.92)');
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(p.x + 12, currentY - 14);
+                ctx.lineTo(p.x + p.w - 12, currentY - 14);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawChick(x, y, wingAngle, isPunching = false) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0) {
+                ctx.globalAlpha = 0.45;
+            }
+
+            ctx.scale(player.squashX, player.squashY);
+            const tilt = Math.max(-0.3, Math.min(0.35, player.vy * 0.00045));
+            ctx.rotate(tilt);
+
+            // Arka Kanat
+            const flap = Math.sin(wingAngle) * 0.65;
+            ctx.save();
+            ctx.translate(-4, -2);
+            ctx.rotate(-0.4 + flap);
+            ctx.fillStyle = '#eab308';
+            ctx.beginPath();
+            ctx.ellipse(-6, -10, 12, 7, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Ayaklar
+            ctx.strokeStyle = '#ea580c';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-4, 18);
+            ctx.lineTo(-8, 25);
+            ctx.moveTo(6, 18);
+            ctx.lineTo(10, 25);
+            ctx.stroke();
+
+            // Gövde ve Kafa
+            const bodyGrad = ctx.createRadialGradient(-4, -6, 4, 0, 0, 24);
+            bodyGrad.addColorStop(0, '#fef08a');
+            bodyGrad.addColorStop(0.65, '#facc15');
+            bodyGrad.addColorStop(1, '#ca8a04');
+
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.arc(0, 2, 20, 0, Math.PI * 2);
+            ctx.arc(6, -11, 15, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tepe Tüyleri
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(4, -25);
+            ctx.quadraticCurveTo(0, -33, -4, -30);
+            ctx.moveTo(7, -25);
+            ctx.quadraticCurveTo(8, -34, 12, -31);
+            ctx.stroke();
+
+            // Göz & Kaş
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(12, -13, 3.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(13, -14.2, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#713f12';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(8, -18);
+            ctx.lineTo(16, -16);
+            ctx.stroke();
+
+            // Gaga
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.moveTo(19, -12);
+            ctx.lineTo(29, -9);
+            ctx.lineTo(19, -5);
+            ctx.closePath();
+            ctx.fill();
+
+            // Ön Kanat / Kanat Yumruğu
+            ctx.save();
+            if (isPunching) {
+                ctx.translate(10, 0);
+                ctx.rotate(0.15);
+                const punchGrad = ctx.createLinearGradient(0, 0, 38, 0);
+                punchGrad.addColorStop(0, '#facc15');
+                punchGrad.addColorStop(1, '#fffbeb');
+                ctx.fillStyle = punchGrad;
+                ctx.beginPath();
+                ctx.ellipse(18, 0, 22, 11, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#fef08a';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            } else {
+                ctx.translate(-2, 2);
+                ctx.rotate(flap * 1.15);
+                ctx.fillStyle = '#fde047';
+                ctx.strokeStyle = '#ca8a04';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.ellipse(-4, 6, 14, 8, -0.4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        function drawEagles() {
+            for (const e of eagles) {
+                ctx.save();
+                ctx.translate(e.x, e.y);
+
+                const isHawk = e.type === 'hawk';
+                const flapY = Math.sin(e.wingPhase) * 22;
+
+                // Arka Kanat
+                ctx.fillStyle = isHawk ? '#7f1d1d' : '#451a03';
+                ctx.beginPath();
+                ctx.moveTo(-4, -4);
+                ctx.quadraticCurveTo(10, -28 - flapY * 0.7, 26, -12 - flapY * 0.8);
+                ctx.lineTo(8, 2);
+                ctx.closePath();
+                ctx.fill();
+
+                // Kuyruk
+                ctx.fillStyle = isHawk ? '#991b1b' : '#78350f';
+                ctx.beginPath();
+                ctx.moveTo(18, 0);
+                ctx.lineTo(36, -7);
+                ctx.lineTo(34, 7);
+                ctx.closePath();
+                ctx.fill();
+
+                // Gövde
+                const bodyGrad = ctx.createLinearGradient(-20, -10, 20, 10);
+                bodyGrad.addColorStop(0, isHawk ? '#b91c1c' : '#78350f');
+                bodyGrad.addColorStop(1, isHawk ? '#450a0a' : '#451a03');
+                ctx.fillStyle = bodyGrad;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 24, 12, -0.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Kafa
+                ctx.fillStyle = isHawk ? '#fca5a5' : '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(-18, -4, 9, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Gaga
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(-25, -5);
+                ctx.quadraticCurveTo(-34, -3, -31, 4);
+                ctx.lineTo(-24, 1);
+                ctx.closePath();
+                ctx.fill();
+
+                // Göz
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.arc(-20, -5, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Ön Kanat
+                ctx.fillStyle = isHawk ? '#dc2626' : '#92400e';
+                ctx.strokeStyle = '#292524';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-6, 0);
+                ctx.quadraticCurveTo(6, -32 + flapY, 28, -14 + flapY * 1.15);
+                ctx.quadraticCurveTo(12, 4, -6, 4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        function drawLightnings() {
+            for (const l of lightnings) {
+                if (!l.struck) {
+                    ctx.save();
+                    const pulse = 0.45 + Math.sin(gameState.time * 26) * 0.35;
+                    ctx.strokeStyle = l.isTargeted
+                        ? `rgba(244, 63, 94, ${pulse})`
+                        : `rgba(250, 204, 21, ${pulse * 0.7})`;
+                    ctx.lineWidth = l.isTargeted ? 3 : 2;
+                    ctx.setLineDash([10, 10]);
+                    ctx.beginPath();
+                    ctx.moveTo(l.x, 0);
+                    ctx.lineTo(l.x, height);
+                    ctx.stroke();
+
+                    ctx.fillStyle = l.isTargeted ? '#fb7185' : '#fde047';
+                    ctx.font = 'bold 20px Fredoka';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('⚡', l.x, 36);
+                    ctx.restore();
+                } else {
+                    ctx.save();
+                    ctx.shadowColor = '#38bdf8';
+                    ctx.shadowBlur = 24;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 5;
+                    ctx.beginPath();
+                    l.segments.forEach((pt, idx) => {
+                        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                        else ctx.lineTo(pt.x, pt.y);
+                    });
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#7dd3fc';
+                    ctx.lineWidth = 10;
+                    ctx.globalAlpha = 0.45;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        }
+
+        function drawThrownRocks() {
+            for (const r of thrownRocks) {
+                ctx.save();
+                ctx.translate(r.x, r.y);
+                ctx.rotate(r.rot);
+
+                if (r.isFiery) {
+                    ctx.shadowColor = '#f97316';
+                    ctx.shadowBlur = 16;
+                    ctx.fillStyle = '#ea580c';
+                } else {
+                    ctx.fillStyle = '#57534e';
+                }
+
+                ctx.beginPath();
+                const sides = 7;
+                for (let i = 0; i < sides; i++) {
+                    const ang = (i / sides) * Math.PI * 2;
+                    const rad = r.radius * (0.85 + (i % 2) * 0.25);
+                    if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                    else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                }
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = r.isFiery ? '#fde047' : '#a8a29e';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawEffects() {
+            for (const t of player.trail) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${t.alpha * 0.5})`;
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            for (const p of particles) {
+                ctx.save();
+                if (p.type === 'feather') {
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.rot);
+                    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, p.size, p.size * 0.45, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'shockwave') {
+                    ctx.strokeStyle = `rgba(254, 240, 138, ${p.alpha})`;
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, -Math.PI * 0.45, Math.PI * 0.45);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${p.alpha * 0.8})`;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(p.x - 10, p.y, p.radius * 0.72, -Math.PI * 0.4, Math.PI * 0.4);
+                    ctx.stroke();
+                } else if (p.type === 'text') {
+                    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                    ctx.font = `bold ${p.size || 21}px Fredoka`;
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillText(p.text, p.x + 2, p.y + 2);
+                    ctx.fillStyle = p.color;
+                    ctx.fillText(p.text, p.x, p.y);
+                }
+                ctx.restore();
+            }
+
+            if (gameState.stage >= 2 && gameState.mode === 'PLAYING') {
+                ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (const d of rainDrops) {
+                    ctx.moveTo(d.x, d.y);
+                    ctx.lineTo(d.x - 4, d.y + d.len);
+                }
+                ctx.stroke();
+
+                // Su sıçrama efektleri
+                ctx.strokeStyle = 'rgba(224, 242, 254, 0.6)';
+                for (const s of rainSplashes) {
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, (0.25 - s.life) * 24, Math.PI, 0);
+                    ctx.stroke();
+                }
+            }
+
+            if (gameState.flashAlpha > 0) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${gameState.flashAlpha})`;
+                ctx.fillRect(0, 0, width, height);
+            }
+
+            if (gameState.damageFlashAlpha > 0) {
+                ctx.fillStyle = `rgba(225, 29, 72, ${gameState.damageFlashAlpha})`;
+                ctx.fillRect(0, 0, width, height);
+            }
+        }
+
+        // ==========================================
+        // 11. FİNAL SİNEMATİĞİ SAHNESİ (DAĞ & ROKET)
+        // ==========================================
+        function drawCinematicScene() {
+            const mountainTopY = height * 0.72;
+            const rocketX = width * 0.68;
+
+            // 1. Kayalık Dağ Zirvesi
+            const peakGrad = ctx.createLinearGradient(0, mountainTopY - 30, 0, height);
+            peakGrad.addColorStop(0, '#475569');
+            peakGrad.addColorStop(0.25, '#1e293b');
+            peakGrad.addColorStop(1, '#020617');
+
+            ctx.fillStyle = peakGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, height);
+            ctx.lineTo(width * 0.12, mountainTopY + 30);
+            ctx.lineTo(width * 0.25, mountainTopY);
+            ctx.lineTo(width * 0.80, mountainTopY);
+            ctx.lineTo(width * 0.94, mountainTopY + 45);
+            ctx.lineTo(width, height);
+            ctx.closePath();
+            ctx.fill();
+
+            // Zirve kar tabakası
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(width * 0.25, mountainTopY);
+            ctx.lineTo(width * 0.80, mountainTopY);
+            ctx.lineTo(width * 0.77, mountainTopY + 14);
+            ctx.lineTo(width * 0.28, mountainTopY + 14);
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. Dağdaki Roket Malzemeleri (Yakıt Tüpü, Metal Plaka, Vida/Alet Kutusu)
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(rocketX - 140, mountainTopY - 26, 16, 26);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(rocketX - 137, mountainTopY - 31, 10, 5);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(rocketX - 172, mountainTopY - 12, 26, 12);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(rocketX - 115, mountainTopY - 14, 18, 14);
+
+            // 3. YARISI TAMAMLANMIŞ ROKET, İSKELE VE VİNÇ
+            ctx.save();
+            ctx.translate(rocketX, mountainTopY);
+
+            // İnşaat İskelesi ve Vinç Kolu
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(-60, -195, 120, 195);
+            ctx.beginPath();
+            ctx.moveTo(-60, -98);
+            ctx.lineTo(60, -98);
+            ctx.moveTo(-60, -195);
+            ctx.lineTo(60, -98);
+            ctx.moveTo(60, -195);
+            ctx.lineTo(-60, -98);
+            // Vinç kolu
+            ctx.moveTo(60, -195);
+            ctx.lineTo(15, -230);
+            ctx.lineTo(15, -175);
+            ctx.stroke();
+
+            // Roket Motor Nozulları
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.moveTo(-24, 0);
+            ctx.lineTo(-16, -22);
+            ctx.lineTo(16, -22);
+            ctx.lineTo(24, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // Roket Yan Kanatçıkları
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.moveTo(-30, -20);
+            ctx.lineTo(-54, 0);
+            ctx.lineTo(-30, -55);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(30, -20);
+            ctx.lineTo(54, 0);
+            ctx.lineTo(30, -55);
+            ctx.closePath();
+            ctx.fill();
+
+            // Tamamlanmış Alt Gövde
+            const rocketGrad = ctx.createLinearGradient(-32, 0, 32, 0);
+            rocketGrad.addColorStop(0, '#cbd5e1');
+            rocketGrad.addColorStop(0.5, '#ffffff');
+            rocketGrad.addColorStop(1, '#94a3b8');
+            ctx.fillStyle = rocketGrad;
+            ctx.fillRect(-32, -115, 64, 95);
+
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(-32, -115, 64, 14);
+
+            // Henüz Yapım Aşamasında Olan Üst Kısım (Kesik Çizgili Plan)
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(-32, -115);
+            ctx.lineTo(-32, -165);
+            ctx.quadraticCurveTo(0, -225, 32, -165);
+            ctx.lineTo(32, -115);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (Math.sin(gameState.time * 8) > 0) {
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath();
+                ctx.arc(32, -115, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+
+            // 4. Civciv ve Taşıdığı Malzeme
+            drawChick(cinematicState.chickX, cinematicState.chickY, player.wingAngle, false);
+            if (cinematicState.carryingItem && cinematicState.landed) {
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(cinematicState.chickX + 14, cinematicState.chickY - 8, 16, 10);
+            }
+            drawEffects();
+        }
+
+        // ==========================================
+        // 12. ANA OYUN DÖNGÜSÜ
+        // ==========================================
+        let lastTimestamp = 0;
+
+        function mainLoop(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+            lastTimestamp = timestamp;
+
+            if (gameState.mode === 'MENU') {
+                gameState.time += dt;
+                updateAmbientEffects(dt);
+                drawSkyAndBackground();
+                const demoY = height * 0.45 + Math.sin(gameState.time * 3) * 18;
+                drawChick(width * 0.2, demoY, gameState.time * 10, false);
+            } else if (gameState.mode === 'PLAYING') {
+                updatePlaying(dt);
+
+                ctx.save();
+                if (gameState.screenShake > 0) {
+                    const sx = (Math.random() - 0.5) * gameState.screenShake;
+                    const sy = (Math.random() - 0.5) * gameState.screenShake;
+                    ctx.translate(sx, sy);
+                }
+
+                drawSkyAndBackground();
+                drawCloudPlatforms();
+                drawThrownRocks();
+                drawEagles();
+                drawChick(player.x, player.y, player.wingAngle, player.punchActive);
+                drawLightnings();
+                drawEffects();
+                ctx.restore();
+            } else if (gameState.mode === 'CINEMATIC') {
+                gameState.time += dt;
+                updateCinematic(dt);
+                drawSkyAndBackground();
+                drawCinematicScene();
+            }
+
+            requestAnimationFrame(mainLoop);
+        }
+
+        // ==========================================
+        // 13. ARAYÜZ BUTON BAĞLANTILARI
+        // ==========================================
+        document.getElementById('startBtn').addEventListener('click', () => {
+            sound.init();
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            resetGame();
+        });
+
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            sound.init();
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            resetGame();
+        });
+
+        document.getElementById('playAgainVictoryBtn').addEventListener('click', () => {
+            sound.init();
+            document.getElementById('victoryOverlay').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            resetGame();
+        });
+
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            sound.init();
+            const isMuted = sound.toggleMute();
+            document.getElementById('soundOnIcon').classList.toggle('hidden', isMuted);
+            document.getElementById('soundOffIcon').classList.toggle('hidden', !isMuted);
+        });
+
+        window.onload = function () {
+            initEnvironment();
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
+```
